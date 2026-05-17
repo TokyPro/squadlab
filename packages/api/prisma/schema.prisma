@@ -1,0 +1,257 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── ENUMS ───────────────────────────────────────────────
+
+enum MemberRole {
+  MANAGER
+  TEAM_LEAD
+  MEMBER
+}
+
+enum MemberStatus {
+  ACTIVE
+  INACTIVE
+  LEAVE
+}
+
+enum ProjectStatus {
+  PLANNING
+  IN_PROGRESS
+  BLOCKED
+  DELIVERED
+  CANCELLED
+}
+
+enum ProjectPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum PhaseStatus {
+  TO_PLAN
+  IN_PROGRESS
+  COMPLETED
+  DELAYED
+  BLOCKED
+}
+
+enum MilestoneStatus {
+  UPCOMING
+  REACHED
+  DELAYED
+  POSTPONED
+}
+
+enum ReportType {
+  WEEKLY_AUTO
+  AD_HOC
+  MEMBER_PERFORMANCE
+}
+
+// ─── TABLES ──────────────────────────────────────────────
+
+model Member {
+  id             String       @id @default(uuid())
+  name           String
+  email          String       @unique
+  passwordHash   String
+  role           MemberRole   @default(MEMBER)
+  status         MemberStatus @default(ACTIVE)
+  hiredAt        DateTime
+  skills         String[]
+  avatarInitials String
+  avatarColor    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  // Relations
+  ledProjects    Project[]    @relation("ProjectLead")
+  allocations    Allocation[]
+  assignedPhases Phase[]      @relation("PhaseAssignee")
+  weeklyData     WeeklyData[]
+  aiAuditLogs    AiAuditLog[]
+
+  @@index([email])
+  @@index([role])
+  @@index([status])
+}
+
+model Project {
+  id          String          @id @default(uuid())
+  name        String
+  description String          @default("")
+  type        String          @default("Software")
+  priority    ProjectPriority @default(MEDIUM)
+  status      ProjectStatus   @default(PLANNING)
+  progressPct Int             @default(0)
+  leadId      String
+  startDate   DateTime
+  endDate     DateTime
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  // Relations
+  lead        Member               @relation("ProjectLead", fields: [leadId], references: [id])
+  allocations Allocation[]
+  phases      Phase[]
+  milestones  Milestone[]
+  weeklyData  ProjectWeeklyData[]
+  reports     Report[]
+
+  @@index([status])
+  @@index([leadId])
+  @@index([endDate])
+}
+
+model Allocation {
+  id            String   @id @default(uuid())
+  memberId      String
+  projectId     String
+  allocationPct Int
+  startDate     DateTime
+  endDate       DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  member  Member  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, projectId])
+  @@index([memberId])
+  @@index([projectId])
+}
+
+model Phase {
+  id               String      @id @default(uuid())
+  projectId        String
+  name             String
+  description      String      @default("")
+  weekStart        Int
+  weekEnd          Int
+  status           PhaseStatus @default(TO_PLAN)
+  progressPct      Int         @default(0)
+  assignedMemberId String?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  project        Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignedMember Member?             @relation("PhaseAssignee", fields: [assignedMemberId], references: [id])
+  milestones     Milestone[]
+  dependsOn      PhaseDependency[]   @relation("DependentPhase")
+  requiredBy     PhaseDependency[]   @relation("DependencyPhase")
+
+  @@index([projectId])
+  @@index([status])
+}
+
+model PhaseDependency {
+  phaseId         String
+  dependsOnPhaseId String
+
+  phase       Phase @relation("DependentPhase", fields: [phaseId], references: [id], onDelete: Cascade)
+  dependsOn   Phase @relation("DependencyPhase", fields: [dependsOnPhaseId], references: [id], onDelete: Cascade)
+
+  @@id([phaseId, dependsOnPhaseId])
+}
+
+model Milestone {
+  id              String          @id @default(uuid())
+  phaseId         String
+  projectId       String
+  name            String
+  description     String          @default("")
+  weekPlanned     Int
+  weekActual      Int?
+  status          MilestoneStatus @default(UPCOMING)
+  successCriteria String          @default("")
+  isCritical      Boolean         @default(false)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  phase   Phase   @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([phaseId])
+  @@index([projectId])
+  @@index([status])
+}
+
+model WeeklyData {
+  id           String   @id @default(uuid())
+  memberId     String
+  weekNumber   Int
+  year         Int
+  hoursWorked  Float    @default(0)
+  tasksCompleted Int    @default(0)
+  bugsResolved Int      @default(0)
+  workloadPct  Int      @default(0)
+  notes        String   @default("")
+  createdAt    DateTime @default(now())
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, weekNumber, year])
+  @@index([memberId])
+  @@index([weekNumber, year])
+}
+
+model ProjectWeeklyData {
+  id             String   @id @default(uuid())
+  projectId      String
+  weekNumber     Int
+  year           Int
+  progressDelta  Int      @default(0)
+  progressPct    Int      @default(0)
+  notes          String   @default("")
+  createdAt      DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, weekNumber, year])
+  @@index([projectId])
+  @@index([weekNumber, year])
+}
+
+model Report {
+  id          String     @id @default(uuid())
+  projectId   String?
+  type        ReportType
+  weekNumber  Int
+  year        Int
+  title       String
+  aiSummary   String     @default("")
+  pdfPath     String?
+  emailSentAt DateTime?
+  createdAt   DateTime   @default(now())
+
+  project Project? @relation(fields: [projectId], references: [id])
+
+  @@index([type])
+  @@index([weekNumber, year])
+}
+
+model AiAuditLog {
+  id              String   @id @default(uuid())
+  userId          String
+  question        String
+  responseSnippet String
+  tokensUsed      Int
+  responseTimeMs  Int
+  provider        String   @default("anthropic")
+  model           String   @default("claude-sonnet-4-6")
+  createdAt       DateTime @default(now())
+
+  user Member @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([createdAt])
+}

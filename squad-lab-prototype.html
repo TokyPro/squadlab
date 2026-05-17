@@ -1,0 +1,990 @@
+
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head><script>(function(){
+  function makeStore(){
+    var data = {};
+    var api = {
+      getItem: function(k){ return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
+      setItem: function(k, v){ data[k] = String(v); },
+      removeItem: function(k){ delete data[k]; },
+      clear: function(){ data = {}; },
+      key: function(i){ return Object.keys(data)[i] || null; }
+    };
+    Object.defineProperty(api, 'length', { get: function(){ return Object.keys(data).length; } });
+    return api;
+  }
+  function tryShim(name){
+    var works = false;
+    try { works = !!window[name] && typeof window[name].getItem === 'function'; void window[name].length; }
+    catch (_) { works = false; }
+    if (works) return;
+    try { Object.defineProperty(window, name, { configurable: true, value: makeStore() }); }
+    catch (_) { try { window[name] = makeStore(); } catch (__) {} }
+  }
+  tryShim('localStorage');
+  tryShim('sessionStorage');
+})();</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Squad Lab — Gestion de Production</title>
+<style>
+/* ─── TOKENS ─── */
+:root {
+  --bg:        oklch(98% 0.005 250);
+  --surface:   oklch(100% 0 0);
+  --fg:        oklch(22% 0.02 240);
+  --muted:     oklch(50% 0.018 240);
+  --border:    oklch(90% 0.008 240);
+  --accent:    oklch(50% 0.16 145);
+  --accent-bg: oklch(95% 0.04 145);
+  --accent2:   oklch(50% 0.18 255);
+  --accent2-bg:oklch(95% 0.04 255);
+  --warn:      oklch(62% 0.16 55);
+  --warn-bg:   oklch(96% 0.04 55);
+  --danger:    oklch(52% 0.18 22);
+  --danger-bg: oklch(97% 0.03 22);
+  --sidebar-w: 224px;
+  --font:  -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --mono:  'JetBrains Mono', 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+  --radius: 6px;
+  --shadow: 0 1px 3px oklch(0% 0 0 / 7%);
+}
+[data-theme="dark"] {
+  --bg:        oklch(14% 0.012 255);
+  --surface:   oklch(18% 0.014 255);
+  --fg:        oklch(91% 0.008 240);
+  --muted:     oklch(54% 0.012 240);
+  --border:    oklch(27% 0.012 255);
+  --accent-bg: oklch(22% 0.06 145);
+  --accent2-bg:oklch(22% 0.06 255);
+  --warn-bg:   oklch(22% 0.06 55);
+  --danger-bg: oklch(22% 0.06 22);
+  --shadow:    0 1px 3px oklch(0% 0 0 / 28%);
+}
+[data-theme="dark"] .alert.warn  { background: oklch(22% 0.06 55);  border-color: oklch(35% 0.12 55);  color: oklch(78% 0.12 55);  }
+[data-theme="dark"] .alert.danger{ background: oklch(22% 0.06 22);  border-color: oklch(35% 0.12 22);  color: oklch(78% 0.12 22);  }
+[data-theme="dark"] .alert.info  { background: oklch(22% 0.06 255); border-color: oklch(35% 0.12 255); color: oklch(78% 0.12 255); }
+[data-theme="dark"] .alert.success{ background: oklch(22% 0.06 145);border-color: oklch(35% 0.12 145);color: oklch(78% 0.12 145); }
+
+/* ─── RESET ─── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:var(--bg);color:var(--fg);display:flex;height:100vh;overflow:hidden;font-size:13px;line-height:1.5;transition:background .2s,color .2s}
+
+/* ─── SIDEBAR ─── */
+.sidebar{width:var(--sidebar-w);background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;overflow-y:auto;transition:background .2s,border-color .2s}
+.sidebar-logo{padding:14px 14px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:9px}
+.logo-mark{width:30px;height:30px;background:var(--accent);border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#fff;font-family:var(--mono);flex-shrink:0;letter-spacing:-.03em}
+.logo-text{font-size:13px;font-weight:700;letter-spacing:-.02em}
+.logo-sub{font-size:10px;color:var(--muted);font-family:var(--mono)}
+.nav-section{padding:10px 8px 2px}
+.nav-label{font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;padding:0 6px 5px;font-family:var(--mono)}
+.nav-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:var(--radius);cursor:pointer;color:var(--muted);font-size:12.5px;font-weight:500;transition:background .1s,color .1s;user-select:none}
+.nav-item:hover{background:var(--bg);color:var(--fg)}
+.nav-item.active{background:var(--accent-bg);color:var(--accent)}
+.nav-icon{width:15px;height:15px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav-badge{margin-left:auto;font-size:10px;font-family:var(--mono);background:var(--danger);color:#fff;padding:1px 5px;border-radius:10px}
+.nav-badge.g{background:var(--accent)}
+.sidebar-footer{margin-top:auto;padding:12px 8px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px}
+.user-av{width:28px;height:28px;border-radius:50%;background:var(--accent2);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;font-family:var(--mono);flex-shrink:0}
+.user-name{font-size:12px;font-weight:600}
+.user-role{font-size:10px;color:var(--muted);font-family:var(--mono)}
+.theme-btn{width:26px;height:26px;border-radius:5px;border:1px solid var(--border);background:var(--bg);cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--muted);flex-shrink:0;font-size:12px;margin-left:auto;transition:background .1s}
+.theme-btn:hover{background:var(--border)}
+
+/* ─── MAIN ─── */
+.main{flex:1;overflow-y:auto;display:flex;flex-direction:column;min-width:0}
+.topbar{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--border);padding:0 20px;height:48px;display:flex;align-items:center;gap:12px;transition:background .2s,border-color .2s}
+.topbar-title{font-size:13.5px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar-subtitle{font-size:11px;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+.topbar-actions{display:flex;align-items:center;gap:6px}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:var(--radius);font-size:12px;font-weight:500;cursor:pointer;border:none;font-family:var(--font);transition:opacity .1s,background .1s;white-space:nowrap}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{opacity:.88}
+.btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--border)}
+.btn-ghost:hover{background:var(--bg);color:var(--fg)}
+.content{padding:20px;flex:1}
+
+/* ─── VIEWS ─── */
+.view{display:none}.view.active{display:block}
+
+/* ─── KPI ─── */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
+.kpi-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.kpi-card::after{content:'';position:absolute;right:0;top:0;width:3px;height:100%;background:var(--c,var(--accent))}
+.kpi-label{font-size:10px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px}
+.kpi-value{font-size:26px;font-weight:800;font-family:var(--mono);font-variant-numeric:tabular-nums;line-height:1;margin-bottom:5px;color:var(--c,var(--accent))}
+.kpi-delta{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.kpi-delta .up{color:var(--accent)}.kpi-delta .dn{color:var(--danger)}
+
+/* ─── SECTION ─── */
+.section-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.section-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-family:var(--mono);display:flex;align-items:center;gap:6px}
+.section-count{font-size:10px;font-family:var(--mono);color:var(--muted);background:var(--bg);border:1px solid var(--border);padding:1px 6px;border-radius:10px}
+
+/* ─── LAYOUT ─── */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}
+.grid-2-3{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-bottom:20px}
+
+/* ─── TABLE ─── */
+.table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);margin-bottom:20px}
+table{width:100%;border-collapse:collapse}
+th{background:var(--bg);font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-family:var(--mono);padding:7px 12px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--border);font-size:12.5px;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:var(--bg);cursor:pointer}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* ─── PILLS ─── */
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:10px;font-size:10.5px;font-weight:500;font-family:var(--mono);white-space:nowrap}
+.pill::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;flex-shrink:0}
+.pg{background:var(--accent-bg);color:var(--accent)}
+.pb{background:var(--accent2-bg);color:var(--accent2)}
+.po{background:var(--warn-bg);color:var(--warn)}
+.pr{background:var(--danger-bg);color:var(--danger)}
+.pm{background:var(--bg);color:var(--muted);border:1px solid var(--border)}
+
+/* ─── PROGRESS ─── */
+.bar{height:4px;background:var(--border);border-radius:2px;overflow:hidden}
+.bar-fill{height:100%;border-radius:2px;background:var(--accent)}
+.bar-fill.b{background:var(--accent2)}
+.bar-fill.o{background:var(--warn)}
+.bar-fill.r{background:var(--danger)}
+
+/* ─── CARDS ─── */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow)}
+.card-title{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;font-family:var(--mono);margin-bottom:10px}
+.proj-card{cursor:pointer;transition:border-color .12s,box-shadow .12s}
+.proj-card:hover{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-bg)}
+
+/* ─── MEMBER AVATAR ─── */
+.av{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#fff;font-family:var(--mono);flex-shrink:0;vertical-align:middle}
+.av-lg{width:38px;height:38px;font-size:13px}
+.av-xl{width:52px;height:52px;font-size:17px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;font-family:var(--mono)}
+
+/* ─── GANTT (mini) ─── */
+.gantt-mini-row{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.gantt-mini-lbl{font-size:11px;width:100px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
+.gantt-mini-track{flex:1;height:18px;background:var(--bg);border-radius:3px;position:relative}
+.gantt-mini-bar{position:absolute;top:0;height:100%;border-radius:3px;display:flex;align-items:center;padding:0 5px;font-size:9px;font-family:var(--mono);color:#fff;overflow:hidden;white-space:nowrap}
+.gantt-mini-pct{font-size:10px;font-family:var(--mono);color:var(--muted);width:30px;text-align:right;flex-shrink:0}
+
+/* ─── GANTT (detail) ─── */
+.gantt-detail-wrap{overflow-x:auto}
+.gantt-week-hdr{display:flex;align-items:center;margin-bottom:4px;border-bottom:1px solid var(--border);padding-bottom:6px}
+.gantt-row-names{width:150px;flex-shrink:0}
+.gantt-weeks{display:flex;flex:1}
+.gantt-wk{flex:1;text-align:center;font-size:9px;font-family:var(--mono);color:var(--muted)}
+.gantt-phase-row{display:flex;align-items:center;margin-bottom:5px}
+.gantt-phase-name{width:150px;flex-shrink:0;font-size:11px;padding-right:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:22px}
+.gantt-phase-track{flex:1;height:22px;background:var(--bg);border-radius:3px;position:relative}
+.gantt-phase-bar{position:absolute;top:3px;height:16px;border-radius:3px;display:flex;align-items:center;padding:0 6px;font-size:9px;font-family:var(--mono);color:#fff;overflow:hidden;white-space:nowrap}
+
+/* ─── HEATMAP ─── */
+.heatmap-grid{display:grid;row-gap:5px}
+.heatmap-row{display:flex;align-items:center;gap:4px}
+.heatmap-label{width:90px;font-size:11px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-cell{flex:1;height:24px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:9px;font-family:var(--mono);font-weight:600;color:#fff}
+
+/* ─── AI WIDGET ─── */
+.ai-widget{position:fixed;bottom:22px;right:22px;z-index:1000}
+.ai-fab{width:50px;height:50px;border-radius:50%;background:var(--accent);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px oklch(50% 0.16 145/.35);transition:transform .15s}
+.ai-fab:hover{transform:scale(1.07)}
+.ai-popup{position:absolute;bottom:62px;right:0;width:370px;height:470px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 30px oklch(0% 0 0/.16);display:none;flex-direction:column;overflow:hidden}
+.ai-popup.open{display:flex}
+.ai-popup-hdr{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:9px;background:var(--accent);color:#fff;flex-shrink:0}
+.ai-popup-icon{width:28px;height:28px;border-radius:7px;background:#fff2;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.ai-popup-title{flex:1;font-size:12.5px;font-weight:700}
+.ai-popup-status{font-size:10px;opacity:.75;font-family:var(--mono)}
+.ai-close-btn{background:none;border:none;color:#fff;cursor:pointer;font-size:16px;opacity:.7;padding:2px}
+.ai-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:9px}
+.ai-msg{max-width:92%;padding:8px 11px;border-radius:8px;font-size:12px;line-height:1.55}
+.ai-msg.bot{background:var(--bg);border:1px solid var(--border);align-self:flex-start}
+.ai-msg.usr{background:var(--accent2);color:#fff;align-self:flex-end}
+.ai-typing{align-self:flex-start;display:flex;gap:3px;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-radius:8px}
+.ai-typing span{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite both}
+.ai-typing span:nth-child(2){animation-delay:.2s}
+.ai-typing span:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.2}40%{opacity:1}}
+.ai-quick{display:flex;flex-wrap:wrap;gap:5px;padding:8px 12px;border-top:1px solid var(--border);flex-shrink:0}
+.ai-qbtn{font-size:10.5px;padding:3px 9px;border-radius:10px;border:1px solid var(--border);background:var(--bg);cursor:pointer;color:var(--muted);font-family:var(--font);transition:background .1s,color .1s}
+.ai-qbtn:hover{background:var(--accent-bg);color:var(--accent);border-color:var(--accent)}
+.ai-input-row{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--border);flex-shrink:0}
+.ai-input{flex:1;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:12px;outline:none}
+.ai-input:focus{border-color:var(--accent)}
+.ai-send{width:30px;height:30px;border-radius:6px;background:var(--accent);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;flex-shrink:0}
+
+/* ─── CHAT FULL VIEW ─── */
+.chat-wrap{display:flex;flex-direction:column;height:calc(100vh - 48px)}
+.chat-msgs{flex:1;overflow-y:auto;padding:20px 24px;display:flex;flex-direction:column;gap:14px;max-width:860px;width:100%;margin:0 auto}
+.chat-msg-row{display:flex;gap:10px;align-items:flex-start}
+.chat-msg-row.user-row{flex-direction:row-reverse}
+.chat-av{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;font-family:var(--mono);flex-shrink:0}
+.chat-bubble{max-width:640px;padding:10px 14px;border-radius:10px;font-size:13px;line-height:1.6}
+.chat-bubble.bot{background:var(--surface);border:1px solid var(--border)}
+.chat-bubble.usr{background:var(--accent2);color:#fff}
+.chat-bottom{padding:14px 24px;border-top:1px solid var(--border);max-width:860px;width:100%;margin:0 auto}
+.chat-quick-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chat-qbtn{font-size:11px;padding:4px 11px;border-radius:12px;border:1px solid var(--border);background:var(--surface);cursor:pointer;color:var(--muted);font-family:var(--font);transition:background .1s,color .1s}
+.chat-qbtn:hover{background:var(--accent-bg);color:var(--accent);border-color:var(--accent)}
+.chat-input-row{display:flex;gap:8px;align-items:flex-end}
+.chat-input{flex:1;padding:9px 13px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--fg);font-family:var(--font);font-size:13px;resize:none;outline:none;line-height:1.5;min-height:38px}
+.chat-input:focus{border-color:var(--accent)}
+
+/* ─── ALERTS ─── */
+.alert{display:flex;align-items:flex-start;gap:9px;padding:9px 12px;border-radius:var(--radius);margin-bottom:7px;font-size:12px;line-height:1.5}
+.alert.warn{background:var(--warn-bg);border:1px solid oklch(88% .08 55);color:oklch(32% .12 55)}
+.alert.danger{background:var(--danger-bg);border:1px solid oklch(88% .08 22);color:oklch(32% .12 22)}
+.alert.info{background:var(--accent2-bg);border:1px solid oklch(88% .06 255);color:oklch(32% .12 255)}
+.alert.success{background:var(--accent-bg);border:1px solid oklch(88% .08 145);color:oklch(32% .12 145)}
+.alert-icon{flex-shrink:0;margin-top:.5px}
+
+/* ─── DETAIL ─── */
+.back-link{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);cursor:pointer;margin-bottom:14px;font-family:var(--mono)}
+.back-link:hover{color:var(--fg)}
+.detail-hdr{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px;gap:16px}
+.detail-title{font-size:19px;font-weight:800;letter-spacing:-.03em;margin-bottom:4px}
+.detail-meta{font-size:11px;color:var(--muted);font-family:var(--mono);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+
+/* ─── SKILL TAGS ─── */
+.skill-tag{font-size:10px;font-family:var(--mono);background:var(--bg);border:1px solid var(--border);color:var(--muted);padding:1px 6px;border-radius:3px;display:inline-block;margin:2px 2px 2px 0}
+
+/* ─── HELP ─── */
+.help-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.help-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+.help-icon{font-size:22px;margin-bottom:8px}
+.help-card-title{font-size:13px;font-weight:700;margin-bottom:5px}
+.help-card-desc{font-size:12px;color:var(--muted);line-height:1.6}
+
+/* ─── TIMELINE ─── */
+.timeline-item{display:flex;gap:12px;margin-bottom:14px;align-items:flex-start}
+.tl-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;margin-top:4px}
+.tl-content{flex:1}
+.tl-title{font-size:12.5px;font-weight:600;margin-bottom:2px}
+.tl-date{font-size:10px;font-family:var(--mono);color:var(--muted)}
+
+/* ─── SCROLLBARS ─── */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+/* ─── RESPONSIVE ─── */
+@media(max-width:880px){.sidebar{position:fixed;left:-240px;z-index:100;height:100%;box-shadow:4px 0 16px oklch(0% 0 0/.1)}.sidebar.open{left:0}.kpi-grid{grid-template-columns:1fr 1fr}.grid-2{grid-template-columns:1fr}.grid-3{grid-template-columns:1fr 1fr}.grid-2-3{grid-template-columns:1fr}.help-cards{grid-template-columns:1fr}}
+@media(max-width:520px){.kpi-grid{grid-template-columns:1fr 1fr}.content{padding:14px}.ai-popup{width:calc(100vw - 36px)}}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ SIDEBAR ═══════════════ -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">SL</div>
+    <div>
+      <div class="logo-text">Squad Lab</div>
+      <div class="logo-sub">v1.0 · Manager</div>
+    </div>
+  </div>
+
+  <div class="nav-section">
+    <div class="nav-label">Principal</div>
+    <div class="nav-item active" onclick="nav('dashboard')">
+      <svg class="nav-icon" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>
+      Dashboard
+    </div>
+    <div class="nav-item" onclick="nav('projets')">
+      <svg class="nav-icon" viewBox="0 0 16 16"><path d="M2 3h12M2 8h12M2 13h8"/></svg>
+      Projets
+      <span class="nav-badge g">5</span>
+    </div>
+    <div class="nav-item" onclick="nav('equipe')">
+      <svg class="nav-icon" viewBox="0 0 16 16"><circle cx="8" cy="5" r="2.5"/><path d="M2.5 13a5.5 5.5 0 0 1 11 0"/><circle cx="13" cy="4" r="1.5"/><path d="M15 11a3 3 0 0 0-2-.8"/></svg>
+      Équipe
+      <span class="nav-badge g">5</span>
+    </div>
+    <div class="nav-item" onclick="nav('planning')">
+      <svg class="nav-icon" viewBox="0 0 16 16"><rect x="1" y="3" width="14" height="11" rx="1"/><path d="M5 1v3M11 1v3M1 7h14"/></svg>
+      Planning Gantt
+    </div>
+    <div class="nav-item" onclick="nav('rapports')">
+      <svg class="nav-icon" viewBox="0 0 16 16"><path d="M3 2h7l3 3v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M10 2v3h3M5 8h6M5 11h4"/></svg>
+      Rapports PDF
+      <span class="nav-badge">3</span>
+    </div>
+  </div>
+
+  <div class="nav-section">
+    <div class="nav-label">Outils</div>
+    <div class="nav-item" onclick="nav('ia')">
+      <svg class="nav-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M6 8h4M8 6v4"/></svg>
+      Agent IA
+      <span class="nav-badge g">24/7</span>
+    </div>
+    <div class="nav-item" onclick="nav('aide')">
+      <svg class="nav-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 6a2 2 0 0 1 2 2 2 2 0 0 1-2 2v1M8 12.5v.5"/></svg>
+      Aide & Docs
+    </div>
+    <div class="nav-item" onclick="nav('settings')">
+      <svg class="nav-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M11.54 4.46l-1.41 1.41M4.46 11.54l-1.41 1.41"/></svg>
+      Paramètres
+    </div>
+  </div>
+
+  <div class="sidebar-footer">
+    <div class="user-av">JD</div>
+    <div style="flex:1;min-width:0">
+      <div class="user-name">Jean Dupont</div>
+      <div class="user-role">Manager</div>
+    </div>
+    <button class="theme-btn" onclick="toggleTheme()" title="Changer le thème" id="theme-icon">☀</button>
+  </div>
+</aside>
+
+<!-- ═══════════════ MAIN ═══════════════ -->
+<div class="main">
+  <div class="topbar" id="topbar">
+    <div class="topbar-title" id="topbar-title">Dashboard</div>
+    <div class="topbar-subtitle" id="topbar-sub">Semaine 20 · Mai 2026</div>
+    <div class="topbar-actions">
+      <button class="btn btn-ghost" onclick="nav('ia')">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M6 8h4M8 6v4"/></svg>
+        Agent IA
+      </button>
+      <button class="btn btn-primary">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+        Nouveau projet
+      </button>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- ══════════ DASHBOARD ══════════ -->
+    <div class="view active" id="view-dashboard">
+      <div class="kpi-grid">
+        <div class="kpi-card" style="--c:var(--accent2)"><div class="kpi-label">Membres actifs</div><div class="kpi-value">5</div><div class="kpi-delta">sur <strong>10</strong> max · <span class="up">+1 ce mois</span></div></div>
+        <div class="kpi-card" style="--c:var(--accent)"><div class="kpi-label">Projets en cours</div><div class="kpi-value">8</div><div class="kpi-delta"><span class="up">3 livrés</span> · <span class="dn">2 retardés</span></div></div>
+        <div class="kpi-card" style="--c:var(--warn)"><div class="kpi-label">Tâches actives</div><div class="kpi-value">34</div><div class="kpi-delta"><span class="up">12 complétées</span> cette semaine</div></div>
+        <div class="kpi-card" style="--c:var(--danger)"><div class="kpi-label">Alertes critiques</div><div class="kpi-value">3</div><div class="kpi-delta"><span class="dn">2 projets en retard</span> · 1 surcharge</div></div>
+      </div>
+
+      <div style="margin-bottom:20px">
+        <div class="section-hd"><div class="section-title">⚠ Alertes actives</div></div>
+        <div class="alert danger"><span class="alert-icon">🔴</span><div><strong>Refactorisation Backend</strong> — Phase 2 bloquée depuis 6 jours. Dépendance en attente de review senior.</div></div>
+        <div class="alert warn"><span class="alert-icon">🟡</span><div><strong>Alice Martin</strong> chargée à <strong>95%</strong> cette semaine — risque de surcharge. Recommande redistribution vers Bob Chen (45%).</div></div>
+        <div class="alert info"><span class="alert-icon">🔵</span><div>Rapport hebdomadaire automatique généré <strong>lundi 12 mai 08h00</strong>. Prochain : <strong>lundi 19 mai 08h00</strong>.</div></div>
+      </div>
+
+      <div class="grid-2-3">
+        <div class="card">
+          <div class="card-title">Progression projets — Gantt synthétique</div>
+          <div class="gantt-mini-row"><div class="gantt-mini-lbl">Squad Lab Platform</div><div class="gantt-mini-track"><div class="gantt-mini-bar" style="left:0%;width:75%;background:var(--accent)">75%</div></div><div class="gantt-mini-pct">75%</div></div>
+          <div class="gantt-mini-row"><div class="gantt-mini-lbl">API Analytics</div><div class="gantt-mini-track"><div class="gantt-mini-bar" style="left:0%;width:60%;background:var(--accent2)">60%</div></div><div class="gantt-mini-pct">60%</div></div>
+          <div class="gantt-mini-row"><div class="gantt-mini-lbl">Infra Cloud</div><div class="gantt-mini-track"><div class="gantt-mini-bar" style="left:0%;width:90%;background:var(--accent)">90%</div></div><div class="gantt-mini-pct">90%</div></div>
+          <div class="gantt-mini-row"><div class="gantt-mini-lbl">Refacto Backend</div><div class="gantt-mini-track"><div class="gantt-mini-bar" style="left:0%;width:35%;background:var(--danger)">35%</div></div><div class="gantt-mini-pct">35%</div></div>
+          <div class="gantt-mini-row"><div class="gantt-mini-lbl">Mobile App V2</div><div class="gantt-mini-track"><div class="gantt-mini-bar" style="left:0%;width:15%;background:var(--muted)">15%</div></div><div class="gantt-mini-pct">15%</div></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Carte de charge — membres</div>
+          <div style="font-size:9px;font-family:var(--mono);color:var(--muted);margin-bottom:8px;display:flex;gap:8px">
+            <span style="display:flex;align-items:center;gap:3px"><span style="width:10px;height:10px;background:oklch(75% 0.12 145);border-radius:2px;display:inline-block"></span>Faible</span>
+            <span style="display:flex;align-items:center;gap:3px"><span style="width:10px;height:10px;background:oklch(58% 0.16 145);border-radius:2px;display:inline-block"></span>Normal</span>
+            <span style="display:flex;align-items:center;gap:3px"><span style="width:10px;height:10px;background:oklch(48% 0.18 22);border-radius:2px;display:inline-block"></span>Surchargé</span>
+          </div>
+          <div class="heatmap-grid">
+            <div class="heatmap-row"><div class="heatmap-label">Alice M.</div><div class="hm-cell" style="background:oklch(48% 0.18 22)">95%</div></div>
+            <div class="heatmap-row"><div class="heatmap-label">Bob C.</div><div class="hm-cell" style="background:oklch(75% 0.12 145);color:#fff">45%</div></div>
+            <div class="heatmap-row"><div class="heatmap-label">Charlie D.</div><div class="hm-cell" style="background:oklch(62% 0.15 145)">70%</div></div>
+            <div class="heatmap-row"><div class="heatmap-label">Diana R.</div><div class="hm-cell" style="background:oklch(67% 0.14 145)">55%</div></div>
+            <div class="heatmap-row"><div class="heatmap-label">Eve L.</div><div class="hm-cell" style="background:oklch(60% 0.15 55)">80%</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-hd">
+        <div class="section-title">Projets récents <span class="section-count">5</span></div>
+        <span onclick="nav('projets')" style="font-size:11px;color:var(--accent);cursor:pointer;font-family:var(--mono)">Voir tous →</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Projet</th><th>Statut</th><th>Lead</th><th>Avancement</th><th>Échéance</th><th>Équipe</th></tr></thead>
+          <tbody>
+            <tr onclick="nav('proj-detail')">
+              <td><div style="font-weight:600">Squad Lab Platform</div><div style="font-size:11px;color:var(--muted)">Dashboard + IA + Planning Gantt</div></td>
+              <td><span class="pill pb">En cours</span></td>
+              <td><span class="av av-lg" style="background:oklch(52% 0.18 255)">AM</span> <span style="margin-left:6px">Alice M.</span></td>
+              <td style="width:130px"><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="flex:1"><div class="bar-fill" style="width:75%"></div></div><span class="mono" style="font-size:11px;width:30px;text-align:right">75%</span></div></td>
+              <td class="mono">S48 2026</td>
+              <td><div style="display:flex"><span class="av" style="background:oklch(52% 0.18 255)">AM</span><span class="av" style="background:oklch(52% 0.16 145);margin-left:-4px">BC</span><span class="av" style="background:oklch(55% 0.14 280);margin-left:-4px">CD</span></div></td>
+            </tr>
+            <tr onclick="nav('proj-detail')">
+              <td><div style="font-weight:600">API Analytics</div><div style="font-size:11px;color:var(--muted)">Endpoints REST + Recharts + Redis</div></td>
+              <td><span class="pill pb">En cours</span></td>
+              <td><span class="av av-lg" style="background:oklch(52% 0.16 145)">BC</span> <span style="margin-left:6px">Bob C.</span></td>
+              <td style="width:130px"><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="flex:1"><div class="bar-fill b" style="width:60%"></div></div><span class="mono" style="font-size:11px;width:30px;text-align:right">60%</span></div></td>
+              <td class="mono">S42 2026</td>
+              <td><span class="av" style="background:oklch(52% 0.16 145)">BC</span></td>
+            </tr>
+            <tr onclick="nav('proj-detail')">
+              <td><div style="font-weight:600">Refactorisation Backend</div><div style="font-size:11px;color:var(--muted)">Node.js + Prisma ORM + Tests 70%</div></td>
+              <td><span class="pill pr">Bloquée</span></td>
+              <td><span class="av av-lg" style="background:oklch(55% 0.14 295)">DR</span> <span style="margin-left:6px">Diana R.</span></td>
+              <td style="width:130px"><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="flex:1"><div class="bar-fill r" style="width:35%"></div></div><span class="mono" style="font-size:11px;width:30px;text-align:right;color:var(--danger)">35%</span></div></td>
+              <td class="mono" style="color:var(--danger)">S36 2026 ⚠</td>
+              <td><span class="av" style="background:oklch(55% 0.14 295)">DR</span><span class="av" style="background:oklch(52% 0.16 145);margin-left:-4px">BC</span></td>
+            </tr>
+            <tr onclick="nav('proj-detail')">
+              <td><div style="font-weight:600">Infrastructure Cloud</div><div style="font-size:11px;color:var(--muted)">AWS · Docker · CI/CD · Kubernetes</div></td>
+              <td><span class="pill pg">Livraison</span></td>
+              <td><span class="av av-lg" style="background:oklch(50% 0.14 165)">EL</span> <span style="margin-left:6px">Eve L.</span></td>
+              <td style="width:130px"><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="flex:1"><div class="bar-fill" style="width:90%"></div></div><span class="mono" style="font-size:11px;width:30px;text-align:right">90%</span></div></td>
+              <td class="mono">S22 2026</td>
+              <td><span class="av" style="background:oklch(50% 0.14 165)">EL</span></td>
+            </tr>
+            <tr>
+              <td><div style="font-weight:600">Mobile App V2</div><div style="font-size:11px;color:var(--muted)">React Native · iOS/Android</div></td>
+              <td><span class="pill pm">Planification</span></td>
+              <td><span class="av av-lg" style="background:oklch(55% 0.14 280)">CD</span> <span style="margin-left:6px">Charlie D.</span></td>
+              <td style="width:130px"><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="flex:1"><div class="bar-fill" style="width:15%;background:var(--muted)"></div></div><span class="mono" style="font-size:11px;width:30px;text-align:right">15%</span></div></td>
+              <td class="mono">S52 2026</td>
+              <td><span class="av" style="background:oklch(55% 0.14 280)">CD</span><span class="av" style="background:oklch(52% 0.18 255);margin-left:-4px">AM</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ══════════ PROJETS ══════════ -->
+    <div class="view" id="view-projets">
+      <div class="section-hd" style="margin-bottom:16px">
+        <div class="section-title">Tous les projets <span class="section-count">5</span></div>
+        <div style="display:flex;gap:8px">
+          <select style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--fg);font-family:var(--mono)"><option>Tous les statuts</option><option>En cours</option><option>Planification</option><option>Bloqué</option><option>Livré</option></select>
+          <button class="btn btn-primary" style="font-size:11px">+ Nouveau projet</button>
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="card proj-card" onclick="nav('proj-detail')">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px"><div><div style="font-size:13px;font-weight:700;margin-bottom:3px">Squad Lab Platform</div><div style="font-size:11px;color:var(--muted);font-family:var(--mono)">Dashboard · IA · Gantt</div></div><span class="pill pb">En cours</span></div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:12px"><div class="bar" style="flex:1"><div class="bar-fill" style="width:75%"></div></div><span class="mono" style="font-size:12px;color:var(--muted)">75%</span></div>
+          <div style="margin-top:10px;display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-family:var(--mono)"><span>Lead: Alice M.</span><span>S48 2026</span></div>
+        </div>
+        <div class="card proj-card" onclick="nav('proj-detail')">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px"><div><div style="font-size:13px;font-weight:700;margin-bottom:3px">API Analytics</div><div style="font-size:11px;color:var(--muted);font-family:var(--mono)">REST · Recharts · Redis</div></div><span class="pill pb">En cours</span></div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:12px"><div class="bar" style="flex:1"><div class="bar-fill b" style="width:60%"></div></div><span class="mono" style="font-size:12px;color:var(--muted)">60%</span></div>
+          <div style="margin-top:10px;display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-family:var(--mono)"><span>Lead: Bob C.</span><span>S42 2026</span></div>
+        </div>
+        <div class="card proj-card" onclick="nav('proj-detail')" style="border-color:oklch(88% 0.08 22)">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px"><div><div style="font-size:13px;font-weight:700;margin-bottom:3px">Refactorisation Backend</div><div style="font-size:11px;color:var(--muted);font-family:var(--mono)">Node.js · Prisma · Tests</div></div><span class="pill pr">Bloquée</span></div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:12px"><div class="bar" style="flex:1"><div class="bar-fill r" style="width:35%"></div></div><span class="mono" style="font-size:12px;color:var(--danger)">35%</span></div>
+          <div style="margin-top:10px;display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-family:var(--mono)"><span>Lead: Diana R.</span><span style="color:var(--danger)">⚠ S36 2026</span></div>
+        </div>
+        <div class="card proj-card" onclick="nav('proj-detail')">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px"><div><div style="font-size:13px;font-weight:700;margin-bottom:3px">Infrastructure Cloud</div><div style="font-size:11px;color:var(--muted);font-family:var(--mono)">AWS · Docker · CI/CD</div></div><span class="pill pg">Livraison</span></div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:12px"><div class="bar" style="flex:1"><div class="bar-fill" style="width:90%"></div></div><span class="mono" style="font-size:12px;color:var(--accent)">90%</span></div>
+          <div style="margin-top:10px;display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-family:var(--mono)"><span>Lead: Eve L.</span><span>S22 2026</span></div>
+        </div>
+        <div class="card proj-card">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px"><div><div style="font-size:13px;font-weight:700;margin-bottom:3px">Mobile App V2</div><div style="font-size:11px;color:var(--muted);font-family:var(--mono)">React Native · iOS · Android</div></div><span class="pill pm">Planification</span></div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:12px"><div class="bar" style="flex:1"><div class="bar-fill" style="width:15%;background:var(--muted)"></div></div><span class="mono" style="font-size:12px;color:var(--muted)">15%</span></div>
+          <div style="margin-top:10px;display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-family:var(--mono)"><span>Lead: Charlie D.</span><span>S52 2026</span></div>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;cursor:pointer;border-style:dashed;opacity:.45">
+          <div style="font-size:22px;color:var(--muted)">+</div>
+          <div style="font-size:12px;color:var(--muted);font-family:var(--mono)">Nouveau projet</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ PROJET DÉTAIL ══════════ -->
+    <div class="view" id="view-proj-detail">
+      <div class="back-link" onclick="nav('projets')">← Retour aux projets</div>
+      <div class="detail-hdr">
+        <div>
+          <div class="detail-title">Squad Lab Platform</div>
+          <div class="detail-meta"><span class="pill pb">En cours</span><span>Lead : <strong>Alice Martin</strong></span><span>Début : <strong>S12 2026</strong></span><span>Fin prévue : <strong>S48 2026</strong></span><span>Budget : <strong>191 k€ HT</strong></span></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button class="btn btn-ghost" style="font-size:11px">Exporter PDF</button>
+          <button class="btn btn-primary" style="font-size:11px">Modifier</button>
+        </div>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-card" style="--c:var(--accent)"><div class="kpi-label">Avancement global</div><div class="kpi-value">75%</div><div class="kpi-delta"><span class="up">+8%</span> vs S19</div></div>
+        <div class="kpi-card" style="--c:var(--accent2)"><div class="kpi-label">Phases complètes</div><div class="kpi-value">3/5</div><div class="kpi-delta">2 phases en cours</div></div>
+        <div class="kpi-card" style="--c:var(--accent)"><div class="kpi-label">Jalons atteints</div><div class="kpi-value">6/9</div><div class="kpi-delta"><span class="up">2 jalons</span> cette semaine</div></div>
+        <div class="kpi-card" style="--c:var(--warn)"><div class="kpi-label">Jours restants</div><div class="kpi-value">196</div><div class="kpi-delta">Livraison S48 2026</div></div>
+      </div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-title">Planning Gantt — 4 phases · 24 semaines · S12 → S48 2026</div>
+        <div style="display:flex;gap:10px;margin-bottom:10px;font-size:11px;font-family:var(--mono)">
+          <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;background:var(--accent);border-radius:2px;display:inline-block"></span>Complétée</span>
+          <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;background:var(--accent2);border-radius:2px;display:inline-block"></span>En cours</span>
+          <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;background:var(--muted);border-radius:2px;display:inline-block"></span>Planifiée</span>
+        </div>
+        <div class="gantt-detail-wrap">
+          <div class="gantt-week-hdr"><div class="gantt-row-names" style="font-size:9px;font-family:var(--mono);color:var(--muted)">PHASE</div><div class="gantt-weeks"><div class="gantt-wk">S12-15</div><div class="gantt-wk">S16-19</div><div class="gantt-wk">S20-23</div><div class="gantt-wk">S24-27</div><div class="gantt-wk">S28-32</div><div class="gantt-wk">S33-36</div><div class="gantt-wk">S37-40</div><div class="gantt-wk">S41-44</div><div class="gantt-wk">S45-48</div></div></div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name">1 · Specs & Design</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:0%;width:14%;background:var(--accent)">✓ 80 EH</div></div></div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name">2 · Backend & BD</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:14%;width:18%;background:var(--accent)">✓ 280 EH</div></div></div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name">3 · Frontend & Dash</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:32%;width:22%;background:var(--accent2)">En cours — 360 EH</div></div></div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name">4 · Rapports & IA</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:54%;width:35%;background:var(--muted)">À venir — 500 EH</div></div></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Équipe assignée</div>
+          <div class="table-wrap" style="margin-bottom:0;border:none;box-shadow:none">
+            <table>
+              <thead><tr><th>Membre</th><th>Rôle</th><th>Charge</th></tr></thead>
+              <tbody>
+                <tr><td><span class="av" style="background:oklch(52% 0.18 255)">AM</span> <span style="margin-left:6px">Alice Martin</span></td><td class="mono" style="font-size:11px">Tech Lead</td><td><div style="display:flex;align-items:center;gap:6px"><div class="bar" style="width:60px"><div class="bar-fill r" style="width:95%"></div></div><span class="mono" style="font-size:11px;color:var(--danger)">95%</span></div></td></tr>
+                <tr><td><span class="av" style="background:oklch(52% 0.16 145)">BC</span> <span style="margin-left:6px">Bob Chen</span></td><td class="mono" style="font-size:11px">Backend</td><td><div style="display:flex;align-items:center;gap:6px"><div class="bar" style="width:60px"><div class="bar-fill" style="width:45%"></div></div><span class="mono" style="font-size:11px">45%</span></div></td></tr>
+                <tr><td><span class="av" style="background:oklch(55% 0.14 280)">CD</span> <span style="margin-left:6px">Charlie Dubois</span></td><td class="mono" style="font-size:11px">Frontend</td><td><div style="display:flex;align-items:center;gap:6px"><div class="bar" style="width:60px"><div class="bar-fill b" style="width:70%"></div></div><span class="mono" style="font-size:11px">70%</span></div></td></tr>
+                <tr><td><span class="av" style="background:oklch(55% 0.14 295)">DR</span> <span style="margin-left:6px">Diana Ross</span></td><td class="mono" style="font-size:11px">QA</td><td><div style="display:flex;align-items:center;gap:6px"><div class="bar" style="width:60px"><div class="bar-fill" style="width:55%"></div></div><span class="mono" style="font-size:11px">55%</span></div></td></tr>
+                <tr><td><span class="av" style="background:oklch(50% 0.14 165)">EL</span> <span style="margin-left:6px">Eve Lambert</span></td><td class="mono" style="font-size:11px">DevOps</td><td><div style="display:flex;align-items:center;gap:6px"><div class="bar" style="width:60px"><div class="bar-fill o" style="width:80%"></div></div><span class="mono" style="font-size:11px">80%</span></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Risques & Recommandations IA</div>
+          <div class="alert danger" style="margin-bottom:6px"><span class="alert-icon">🔴</span><div><strong>Phase 3 — Retard potentiel</strong><br><span style="font-size:11px">Intégration Recharts complexe. +2j estimés. Jalons S22 à risque.</span></div></div>
+          <div class="alert warn" style="margin-bottom:6px"><span class="alert-icon">🟡</span><div><strong>Alice M. surchargée</strong><br><span style="font-size:11px">95% d'allocation. IA recommande délégation 20% vers Bob C.</span></div></div>
+          <div class="alert success"><span class="alert-icon">🟢</span><div><strong>Claude API opérationnelle</strong><br><span style="font-size:11px">Tests agent IA validés. Coût estimé : 40-50€/mois.</span></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ ÉQUIPE ══════════ -->
+    <div class="view" id="view-equipe">
+      <div class="section-hd" style="margin-bottom:16px">
+        <div class="section-title">Membres de l'équipe <span class="section-count">5</span></div>
+        <button class="btn btn-primary" style="font-size:11px">+ Ajouter un membre</button>
+      </div>
+      <div class="grid-3" style="margin-bottom:20px">
+        <div class="card proj-card" onclick="nav('membre-detail')">
+          <div class="av-xl" style="background:oklch(52% 0.18 255);margin-bottom:10px">AM</div>
+          <div style="font-size:13px;font-weight:700">Alice Martin</div>
+          <div style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-bottom:6px">Tech Lead · jan. 2024</div>
+          <span class="pill pr">Surchargée · 95%</span>
+          <div style="margin-top:10px"><div class="bar"><div class="bar-fill r" style="width:95%"></div></div></div>
+          <div style="margin-top:8px"><span class="skill-tag" style="border-color:var(--accent);color:var(--accent)">React</span><span class="skill-tag" style="border-color:var(--accent);color:var(--accent)">Node.js</span><span class="skill-tag">PostgreSQL</span><span class="skill-tag">Architecture</span></div>
+        </div>
+        <div class="card proj-card" onclick="nav('membre-detail')">
+          <div class="av-xl" style="background:oklch(52% 0.16 145);margin-bottom:10px">BC</div>
+          <div style="font-size:13px;font-weight:700">Bob Chen</div>
+          <div style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-bottom:6px">Backend Dev · mars 2024</div>
+          <span class="pill pg">Disponible · 45%</span>
+          <div style="margin-top:10px"><div class="bar"><div class="bar-fill" style="width:45%"></div></div></div>
+          <div style="margin-top:8px"><span class="skill-tag" style="border-color:var(--accent);color:var(--accent)">Node.js</span><span class="skill-tag">Prisma</span><span class="skill-tag">Redis</span><span class="skill-tag">Express</span></div>
+        </div>
+        <div class="card proj-card" onclick="nav('membre-detail')">
+          <div class="av-xl" style="background:oklch(55% 0.14 280);margin-bottom:10px">CD</div>
+          <div style="font-size:13px;font-weight:700">Charlie Dubois</div>
+          <div style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-bottom:6px">Frontend Dev · juin 2024</div>
+          <span class="pill pb">En charge · 70%</span>
+          <div style="margin-top:10px"><div class="bar"><div class="bar-fill b" style="width:70%"></div></div></div>
+          <div style="margin-top:8px"><span class="skill-tag" style="border-color:var(--accent2);color:var(--accent2)">React</span><span class="skill-tag">TypeScript</span><span class="skill-tag">Recharts</span></div>
+        </div>
+        <div class="card proj-card" onclick="nav('membre-detail')">
+          <div class="av-xl" style="background:oklch(55% 0.14 295);margin-bottom:10px">DR</div>
+          <div style="font-size:13px;font-weight:700">Diana Ross</div>
+          <div style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-bottom:6px">QA Engineer · fév. 2025</div>
+          <span class="pill pb">En charge · 55%</span>
+          <div style="margin-top:10px"><div class="bar"><div class="bar-fill" style="width:55%"></div></div></div>
+          <div style="margin-top:8px"><span class="skill-tag">Playwright</span><span class="skill-tag">Jest</span><span class="skill-tag">Cypress</span></div>
+        </div>
+        <div class="card proj-card" onclick="nav('membre-detail')">
+          <div class="av-xl" style="background:oklch(50% 0.14 165);margin-bottom:10px">EL</div>
+          <div style="font-size:13px;font-weight:700">Eve Lambert</div>
+          <div style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-bottom:6px">DevOps · sept. 2024</div>
+          <span class="pill po">Chargée · 80%</span>
+          <div style="margin-top:10px"><div class="bar"><div class="bar-fill o" style="width:80%"></div></div></div>
+          <div style="margin-top:8px"><span class="skill-tag">Docker</span><span class="skill-tag">AWS</span><span class="skill-tag">CI/CD</span></div>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:180px;cursor:pointer;border-style:dashed;opacity:.45">
+          <div style="font-size:22px;color:var(--muted)">+</div>
+          <div style="font-size:12px;color:var(--muted);font-family:var(--mono)">Ajouter membre</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ MEMBRE DÉTAIL ══════════ -->
+    <div class="view" id="view-membre-detail">
+      <div class="back-link" onclick="nav('equipe')">← Retour à l'équipe</div>
+      <div class="detail-hdr">
+        <div style="display:flex;align-items:center;gap:16px">
+          <div class="av-xl" style="background:oklch(52% 0.18 255);width:56px;height:56px;font-size:18px">AM</div>
+          <div>
+            <div class="detail-title">Alice Martin</div>
+            <div class="detail-meta"><span class="pill pr">Surchargée · 95%</span><span>Tech Lead</span><span>Embauché : <strong>jan. 2024</strong></span><span>alice.martin@squad-lab.fr</span></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button class="btn btn-ghost" style="font-size:11px">Rapport PDF</button>
+          <button class="btn btn-primary" style="font-size:11px">Réaffecter charge</button>
+        </div>
+      </div>
+      <div class="grid-2-3">
+        <div>
+          <div class="card" style="margin-bottom:14px">
+            <div class="card-title">Charge de travail — S17 à S20</div>
+            <div style="display:flex;align-items:flex-end;gap:6px;height:72px;padding-top:4px">
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end"><div style="width:32px;background:var(--accent2);border-radius:3px 3px 0 0;height:calc(88% * 0.85)"></div></div><div style="font-size:9px;font-family:var(--mono);color:var(--muted)">S17 · 88%</div></div>
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end"><div style="width:32px;background:var(--warn);border-radius:3px 3px 0 0;height:calc(92% * 0.85)"></div></div><div style="font-size:9px;font-family:var(--mono);color:var(--muted)">S18 · 92%</div></div>
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end"><div style="width:32px;background:var(--warn);border-radius:3px 3px 0 0;height:calc(91% * 0.85)"></div></div><div style="font-size:9px;font-family:var(--mono);color:var(--muted)">S19 · 91%</div></div>
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end"><div style="width:32px;background:var(--danger);border-radius:3px 3px 0 0;height:calc(95% * 0.85)"></div></div><div style="font-size:9px;font-family:var(--mono);color:var(--muted)">S20 · 95%</div></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">Projets assignés</div>
+            <div class="table-wrap" style="margin-bottom:0;border:none;box-shadow:none">
+              <table>
+                <thead><tr><th>Projet</th><th>Alloc.</th><th>Statut</th></tr></thead>
+                <tbody>
+                  <tr><td style="font-size:12px">Squad Lab Platform</td><td class="mono" style="font-size:11px">60%</td><td><span class="pill pb">En cours</span></td></tr>
+                  <tr><td style="font-size:12px">Mobile App V2</td><td class="mono" style="font-size:11px">20%</td><td><span class="pill pm">Planif.</span></td></tr>
+                  <tr><td style="font-size:12px">Code Reviews</td><td class="mono" style="font-size:11px">15%</td><td><span class="pill pg">Continu</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="card" style="margin-bottom:12px">
+            <div class="card-title">Compétences & Certifications</div>
+            <div>
+              <span class="skill-tag" style="border-color:var(--accent);color:var(--accent)">React ★★★★★</span>
+              <span class="skill-tag" style="border-color:var(--accent);color:var(--accent)">Node.js ★★★★★</span>
+              <span class="skill-tag" style="border-color:var(--accent2);color:var(--accent2)">PostgreSQL ★★★★</span>
+              <span class="skill-tag">Architecture ★★★★</span>
+              <span class="skill-tag">Claude API ★★★</span>
+              <span class="skill-tag">TypeScript ★★★★</span>
+              <span class="skill-tag">Prisma ★★★</span>
+              <span class="skill-tag">Docker ★★★</span>
+            </div>
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+              <div style="font-size:10px;color:var(--muted);font-family:var(--mono);margin-bottom:6px">CERTIFICATIONS</div>
+              <div style="font-size:11px;margin-bottom:4px">✓ AWS Solutions Architect Associate · 2025</div>
+              <div style="font-size:11px;margin-bottom:4px">✓ React Advanced Patterns · Udemy · 2024</div>
+              <div style="font-size:11px;opacity:.5">⏳ Kubernetes CKA · En cours</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">Objectifs de performance</div>
+            <div style="font-size:12px;margin-bottom:6px;line-height:1.6"><span style="color:var(--accent)">✓</span> Livrer Phase 3 Squad Lab Platform avant S22</div>
+            <div style="font-size:12px;margin-bottom:6px;line-height:1.6"><span style="color:var(--accent)">✓</span> Monter en compétence sur Claude API (agent IA)</div>
+            <div style="font-size:12px;margin-bottom:6px;line-height:1.6"><span style="color:var(--warn)">⏳</span> Réduire charge à &lt;80% — redistribution en cours</div>
+            <div style="font-size:12px;opacity:.5;line-height:1.6">○ Mentor Charlie D. sur architecture React</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ PLANNING ══════════ -->
+    <div class="view" id="view-planning">
+      <div class="section-hd" style="margin-bottom:16px">
+        <div class="section-title">Planning Gantt interactif</div>
+        <div style="display:flex;gap:6px">
+          <select style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--fg);font-family:var(--mono)"><option>Squad Lab Platform</option><option>API Analytics</option><option>Refactorisation Backend</option></select>
+          <button class="btn btn-primary" style="font-size:11px">+ Ajouter phase</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title" style="margin-bottom:12px">Squad Lab Platform · 1220 EH · 24 semaines · S12 → S48 2026</div>
+        <div style="display:flex;gap:10px;margin-bottom:12px;font-size:11px;font-family:var(--mono)">
+          <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;background:var(--accent);border-radius:2px;display:inline-block"></span>Complétée</span>
+          <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;background:var(--accent2);border-radius:2px;display:inline-block"></span>En cours</span>
+          <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;background:var(--muted);border-radius:2px;display:inline-block"></span>Planifiée</span>
+          <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;background:var(--danger);border-radius:2px;display:inline-block"></span>Bloquée</span>
+        </div>
+        <div class="gantt-detail-wrap">
+          <div class="gantt-week-hdr"><div class="gantt-row-names" style="font-size:9px;font-family:var(--mono);color:var(--muted)">PHASE / TÂCHE</div><div class="gantt-weeks"><div class="gantt-wk">S12-13</div><div class="gantt-wk">S14-16</div><div class="gantt-wk">S17-20</div><div class="gantt-wk">S21-24</div><div class="gantt-wk">S25-28</div><div class="gantt-wk">S29-32</div><div class="gantt-wk">S33-36</div><div class="gantt-wk">S37-40</div><div class="gantt-wk">S41-44</div><div class="gantt-wk">S45-48</div></div></div>
+          <div style="font-size:10px;font-family:var(--mono);color:var(--muted);padding:4px 0;border-bottom:1px solid var(--border);margin-bottom:4px">Phase 1 — Specs & Design · 80 EH · 3 semaines</div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name" style="font-size:10.5px">CdC + Schéma BD</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:0%;width:9%;background:var(--accent)">✓</div></div></div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name" style="font-size:10.5px">Maquettes UI + Architecture</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:5%;width:8%;background:var(--accent)">✓</div></div></div>
+          <div style="font-size:10px;font-family:var(--mono);color:var(--muted);padding:4px 0;border-bottom:1px solid var(--border);margin-bottom:4px;margin-top:4px">Phase 2 — Backend & BD · 280 EH · 4 semaines</div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name" style="font-size:10.5px">API RESTful + Prisma</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:13%;width:9%;background:var(--accent)">✓</div></div></div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name" style="font-size:10.5px">Auth JWT + RBAC</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:16%;width:8%;background:var(--accent)">✓</div></div></div>
+          <div style="font-size:10px;font-family:var(--mono);color:var(--muted);padding:4px 0;border-bottom:1px solid var(--border);margin-bottom:4px;margin-top:4px">Phase 3 — Frontend & Dashboard · 360 EH · 5 semaines ← EN COURS</div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name" style="font-size:10.5px">Dashboard KPIs + Alertes</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:30%;width:8%;background:var(--accent2)">80%</div></div></div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name" style="font-size:10.5px">Vue Gantt interactive</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:32%;width:10%;background:var(--accent2)">60%</div></div></div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name" style="font-size:10.5px">Recharts + Heatmap</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:36%;width:8%;background:var(--warn)">40%</div></div></div>
+          <div style="font-size:10px;font-family:var(--mono);color:var(--muted);padding:4px 0;border-bottom:1px solid var(--border);margin-bottom:4px;margin-top:4px">Phase 4 — Rapports & Agent IA · 500 EH · 8 semaines</div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name" style="font-size:10.5px">PDF Automatisés Puppeteer</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:50%;width:14%;background:var(--muted)">Planifiée</div></div></div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name" style="font-size:10.5px">Claude API Widget IA</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:57%;width:16%;background:var(--muted)">Planifiée</div></div></div>
+          <div class="gantt-phase-row"><div class="gantt-phase-name" style="font-size:10.5px">QA + Deploy production</div><div class="gantt-phase-track"><div class="gantt-phase-bar" style="left:84%;width:16%;background:var(--muted)">Planifiée</div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ RAPPORTS ══════════ -->
+    <div class="view" id="view-rapports">
+      <div class="section-hd" style="margin-bottom:16px">
+        <div class="section-title">Rapports hebdomadaires PDF <span class="section-count">12</span></div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-ghost" style="font-size:11px" onclick="nav('ia')">Rapport ad-hoc via Agent IA →</button>
+          <button class="btn btn-primary" style="font-size:11px">Générer maintenant</button>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Historique des rapports</div>
+          <div class="timeline-item"><div style="width:10px;padding-top:3px"><div class="tl-dot" style="background:var(--accent)"></div></div><div class="tl-content"><div class="tl-title">Rapport S20 — 12 mai 2026</div><div class="tl-date" style="margin-bottom:4px">Lundi 08:00 · Auto · 14 pages · Résumé IA inclus</div><div style="font-size:11px;color:var(--muted)">75% avancement SL Platform · Alice surchargée · 3 alertes · 6/9 jalons</div><div style="margin-top:6px;display:flex;gap:5px"><button class="btn btn-ghost" style="font-size:10px;padding:3px 8px">📄 Voir PDF</button><button class="btn btn-ghost" style="font-size:10px;padding:3px 8px">⬇ Télécharger</button></div></div></div>
+          <div class="timeline-item"><div style="width:10px;padding-top:3px"><div class="tl-dot" style="background:var(--accent)"></div></div><div class="tl-content"><div class="tl-title">Rapport S19 — 5 mai 2026</div><div class="tl-date" style="margin-bottom:4px">Lundi 08:00 · Auto · 12 pages</div><div style="font-size:11px;color:var(--muted)">67% avancement · Infra Cloud 90% · Phase 2 Backend validée</div><div style="margin-top:6px;display:flex;gap:5px"><button class="btn btn-ghost" style="font-size:10px;padding:3px 8px">📄 Voir PDF</button><button class="btn btn-ghost" style="font-size:10px;padding:3px 8px">⬇ Télécharger</button></div></div></div>
+          <div class="timeline-item" style="opacity:.5"><div style="width:10px;padding-top:3px"><div class="tl-dot" style="background:var(--muted)"></div></div><div class="tl-content"><div class="tl-title">Rapport S18 — 28 avr. 2026</div><div class="tl-date">Lundi 08:00 · Auto · 11 pages</div></div></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Prochain rapport automatique</div>
+          <div style="font-size:14px;font-weight:700;margin-bottom:3px;font-family:var(--mono)">Lundi 19 mai 2026 · 08:00</div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:14px;font-family:var(--mono)">Dans 7 jours · Semaine 21 · Envoi auto par email</div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:6px;font-family:var(--mono)">CONTENU PRÉVU (Claude API) :</div>
+          <div style="font-size:12px;margin-bottom:4px;line-height:1.7">✓ Résumé exécutif IA (1-2 pages)</div>
+          <div style="font-size:12px;margin-bottom:4px;line-height:1.7">✓ KPIs hebdomadaires + graphiques Recharts</div>
+          <div style="font-size:12px;margin-bottom:4px;line-height:1.7">✓ Vue Gantt textuelle + tableau phases + jalons</div>
+          <div style="font-size:12px;margin-bottom:4px;line-height:1.7">✓ Analyse charge par membre (Alice surcharge)</div>
+          <div style="font-size:12px;margin-bottom:4px;line-height:1.7">✓ Recommandations + alertes tendances IA</div>
+          <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--border)">
+            <div style="font-size:10px;color:var(--muted);font-family:var(--mono);margin-bottom:6px">DESTINATAIRES</div>
+            <div style="display:flex;align-items:center;gap:6px;font-size:12px"><span class="av" style="background:oklch(52% 0.18 255)">JD</span> jean.dupont@squad-lab.fr</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ AGENT IA ══════════ -->
+    <div class="view" id="view-ia">
+      <div class="chat-wrap">
+        <div class="chat-msgs" id="main-chat-msgs">
+          <div class="chat-msg-row">
+            <div class="chat-av" style="background:var(--accent)">IA</div>
+            <div class="chat-bubble bot">
+              <strong>Agent IA Squad Lab</strong> — propulsé par Claude API (Anthropic)<br><br>
+              Bonjour Jean. Je suis connecté à vos données en temps réel. Je peux générer des rapports PDF instantanés, analyser les allocations, identifier les blocages et recommander des actions.<br><br>
+              <span style="font-size:11px;font-family:var(--mono);color:var(--muted)">Accès : SELECT ONLY · Rate limit : 30 req/min · Max 10k tokens/req · Historique : 90 jours RGPD</span>
+            </div>
+          </div>
+          <div class="chat-msg-row">
+            <div class="chat-av" style="background:var(--accent)">IA</div>
+            <div class="chat-bubble bot">
+              <strong>Résumé automatique S20 :</strong><br>
+              • 5 membres actifs · charge moyenne <strong>69%</strong><br>
+              • Alice Martin à <strong>95%</strong> — surcharge détectée ⚠<br>
+              • Refactorisation Backend bloquée depuis 6 jours<br>
+              • Squad Lab Platform avance à <strong>75%</strong> · 6/9 jalons atteints<br>
+              • Infra Cloud à <strong>90%</strong> — livraison S22 confirmée
+            </div>
+          </div>
+        </div>
+        <div class="chat-bottom">
+          <div class="chat-quick-row">
+            <button class="chat-qbtn" onclick="chatSend('main','📊 Génère rapport global pour maintenant')">📊 Rapport d'aujourd'hui</button>
+            <button class="chat-qbtn" onclick="chatSend('main','⚠ Quels projets sont en retard ?')">⚠ Projets en retard</button>
+            <button class="chat-qbtn" onclick="chatSend('main','👥 Qui est surchargé cette semaine ?')">👥 Qui est surchargé</button>
+            <button class="chat-qbtn" onclick="chatSend('main','📈 Tendances des 4 dernières semaines')">📈 Tendances semaine</button>
+            <button class="chat-qbtn" onclick="chatSend('main','🎯 Recommande rééquilibrage des allocations')">🎯 Recommandations</button>
+          </div>
+          <div class="chat-input-row">
+            <textarea class="chat-input" id="main-chat-input" placeholder="Ex : Génère rapport pour Alice Martin · Pourquoi Refactorisation Backend est bloquée ? · Qui est moins chargé ?" rows="1" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();chatSend('main',this.value)}"></textarea>
+            <button class="btn btn-primary" onclick="chatSend('main',document.getElementById('main-chat-input').value)">Envoyer</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ AIDE ══════════ -->
+    <div class="view" id="view-aide">
+      <div class="section-hd" style="margin-bottom:16px"><div class="section-title">Aide & Documentation</div></div>
+      <div class="help-cards">
+        <div class="help-card"><div class="help-icon">📊</div><div class="help-card-title">Dashboard & KPIs</div><div class="help-card-desc">Le dashboard affiche les KPIs en temps réel : membres actifs, projets en cours, tâches actives, alertes critiques. La carte de charge (heatmap) montre l'allocation de chaque membre. Cliquez sur un projet pour accéder à son détail.</div></div>
+        <div class="help-card"><div class="help-icon">📅</div><div class="help-card-title">Planning Gantt interactif</div><div class="help-card-desc">Visualisez phases, jalons et dépendances sur une timeline 24 semaines. Code couleur : vert = complété, bleu = en cours, gris = planifié, rouge = retard/bloqué. Filtrez par projet avec le sélecteur.</div></div>
+        <div class="help-card"><div class="help-icon">🤖</div><div class="help-card-title">Agent IA (Claude API)</div><div class="help-card-desc">Le bouton vert en bas à droite ouvre l'agent IA disponible 24/7. Posez des questions en langage naturel : "Qui est surchargé ?", "Génère un rapport PDF", "Pourquoi ce projet est bloqué ?". Réponse en moins de 10 secondes. 30 req/min · 10k tokens max.</div></div>
+        <div class="help-card"><div class="help-icon">📄</div><div class="help-card-title">Rapports PDF automatiques</div><div class="help-card-desc">Chaque lundi à 08h00, un rapport PDF est généré automatiquement avec résumé IA, KPIs, vue Gantt et recommandations (structure : 12-14 pages). Générez un rapport ad-hoc via l'agent IA à tout moment.</div></div>
+        <div class="help-card"><div class="help-icon">👥</div><div class="help-card-title">Gestion de l'équipe</div><div class="help-card-desc">Consultez profils, compétences (React, Node.js, Prisma…), certifications et objectifs de chaque membre. Le graphique de charge indique les risques. Cliquez "Réaffecter charge" pour redistribuer l'allocation.</div></div>
+        <div class="help-card"><div class="help-icon">🔒</div><div class="help-card-title">Sécurité RBAC & RGPD</div><div class="help-card-desc">Manager : accès complet. TeamLead : son équipe uniquement. Member : ses données. L'agent IA est SELECT ONLY (jamais de modification). Audit complet : user_id + timestamp + question + réponse. Historique 90 jours. RGPD compliant.</div></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-title">Stack technique & Infrastructure</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.9">
+          <strong>Base de données :</strong> PostgreSQL 14+ · Schéma optimisé · Row-Level Security · 8 tables principales (members, projects, allocations, phases, milestones, weekly_data, project_weekly_data, phase_dependencies)<br>
+          <strong>Backend :</strong> Node.js/Express + Prisma ORM · JWT Auth + refresh tokens · Redis Cache · API RESTful<br>
+          <strong>Frontend :</strong> React 18 · Recharts · TypeScript<br>
+          <strong>IA :</strong> Claude API (Anthropic) · Streaming response · 40-50€/mois estimé<br>
+          <strong>PDF :</strong> Puppeteer + html2pdf · Génération auto chaque lundi 08h00<br>
+          <strong>Infrastructure :</strong> AWS/GCP/Azure · Uptime cible 99.5% · 50+ utilisateurs simultanés · Score Lighthouse : perf &gt;85 / accessibilité &gt;90
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ SETTINGS ══════════ -->
+    <div class="view" id="view-settings">
+      <div class="section-hd" style="margin-bottom:16px"><div class="section-title">Paramètres</div></div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Préférences d'affichage</div>
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px"><span>Thème sombre / clair</span><button class="btn btn-ghost" style="font-size:11px" onclick="toggleTheme()">Basculer le thème</button></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px"><span>Langue de l'interface</span><select style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--fg)"><option>Français</option><option>English</option></select></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px"><span>Semaines par défaut affichées</span><select style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--fg)"><option>4 semaines</option><option>8 semaines</option><option>Tout le projet</option></select></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Notifications & Rapports</div>
+          <div style="display:flex;flex-direction:column;gap:10px;font-size:13px">
+            <label style="display:flex;align-items:center;gap:10px;cursor:pointer"><input type="checkbox" checked> Alertes projets en retard</label>
+            <label style="display:flex;align-items:center;gap:10px;cursor:pointer"><input type="checkbox" checked> Rapport hebdomadaire lundi 08h00</label>
+            <label style="display:flex;align-items:center;gap:10px;cursor:pointer"><input type="checkbox"> Email de résumé quotidien</label>
+            <label style="display:flex;align-items:center;gap:10px;cursor:pointer"><input type="checkbox" checked> Alertes surcharge membres (&gt;90%)</label>
+            <label style="display:flex;align-items:center;gap:10px;cursor:pointer"><input type="checkbox" checked> Jalons critiques à venir (&lt;3 jours)</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══════════════ AI FLOATING WIDGET ═══════════════ -->
+<div class="ai-widget">
+  <div class="ai-popup" id="ai-popup">
+    <div class="ai-popup-hdr">
+      <div class="ai-popup-icon">🤖</div>
+      <div>
+        <div class="ai-popup-title">Agent IA Squad Lab</div>
+        <div class="ai-popup-status">● En ligne · Claude API · SELECT ONLY</div>
+      </div>
+      <button class="ai-close-btn" onclick="toggleWidget()">✕</button>
+    </div>
+    <div class="ai-msgs" id="ai-msgs">
+      <div class="ai-msg bot">Bonjour ! Je suis connecté à vos données en temps réel. Posez-moi une question ou demandez un rapport PDF — réponse en &lt; 10 secondes.</div>
+    </div>
+    <div class="ai-quick">
+      <button class="ai-qbtn" onclick="chatSend('widget','📊 Rapport global maintenant')">📊 Rapport</button>
+      <button class="ai-qbtn" onclick="chatSend('widget','⚠ Projets en retard')">⚠ Retards</button>
+      <button class="ai-qbtn" onclick="chatSend('widget','👥 Qui est surchargé ?')">👥 Charge</button>
+      <button class="ai-qbtn" onclick="chatSend('widget','🎯 Recommandations')">🎯 Conseils</button>
+    </div>
+    <div class="ai-input-row">
+      <input class="ai-input" id="ai-input" placeholder="Question en langage naturel…" onkeydown="if(event.key==='Enter')chatSend('widget',this.value)">
+      <button class="ai-send" onclick="chatSend('widget',document.getElementById('ai-input').value)">→</button>
+    </div>
+  </div>
+  <button class="ai-fab" onclick="toggleWidget()" title="Agent IA — Cliquez pour ouvrir">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M16.9 16.9l2.1 2.1M4.9 19.1l2.1-2.1M16.9 7.1l2.1-2.1"/></svg>
+  </button>
+</div>
+
+<script>
+const views = {
+  'dashboard':     {title:'Dashboard',                    sub:'Semaine 20 · Mai 2026'},
+  'projets':       {title:'Projets',                      sub:'5 projets · 3 en cours · 1 bloqué'},
+  'proj-detail':   {title:'Projet : Squad Lab Platform',  sub:'Dashboard + IA + Gantt · 24 semaines · 191 k€'},
+  'equipe':        {title:'Équipe',                       sub:'5 membres · 1 surcharge · charge moy. 69%'},
+  'membre-detail': {title:'Profil : Alice Martin',        sub:'Tech Lead · 95% de charge · 3 projets'},
+  'planning':      {title:'Planning Gantt',               sub:'Visualisation interactive · phases · jalons · dépendances'},
+  'rapports':      {title:'Rapports PDF',                 sub:'Hebdomadaires · automatisés · résumé IA inclus'},
+  'ia':            {title:'Agent IA',                     sub:'Claude API · SELECT ONLY · 24/7 · < 10 sec'},
+  'aide':          {title:'Aide & Documentation',         sub:'Guide utilisateur · Stack technique · Support'},
+  'settings':      {title:'Paramètres',                   sub:'Préférences · notifications · rapports'},
+};
+const navKeys = ['dashboard','projets','equipe','planning','rapports','ia','aide','settings'];
+
+function nav(id) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  const view = document.getElementById('view-' + id);
+  if (view) view.classList.add('active');
+  const meta = views[id] || {title: id, sub: ''};
+  document.getElementById('topbar-title').textContent = meta.title;
+  document.getElementById('topbar-sub').textContent = meta.sub;
+  const idx = navKeys.indexOf(id);
+  if (idx >= 0) document.querySelectorAll('.nav-item')[idx]?.classList.add('active');
+  document.querySelector('.main').scrollTop = 0;
+  localStorage.setItem('sl-view', id);
+}
+
+function toggleTheme() {
+  const html = document.documentElement;
+  const isDark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  document.getElementById('theme-icon').textContent = isDark ? '☀' : '🌙';
+  localStorage.setItem('sl-theme', isDark ? 'light' : 'dark');
+}
+
+(function() {
+  const t = localStorage.getItem('sl-theme');
+  if (t === 'dark') { document.documentElement.setAttribute('data-theme','dark'); }
+  const savedIcon = document.getElementById('theme-icon');
+  if (savedIcon && t === 'dark') savedIcon.textContent = '🌙';
+  const v = localStorage.getItem('sl-view');
+  if (v && views[v]) nav(v);
+})();
+
+let widgetOpen = false;
+function toggleWidget() {
+  widgetOpen = !widgetOpen;
+  document.getElementById('ai-popup').classList.toggle('open', widgetOpen);
+}
+
+const aiResponses = {
+  rapport: '**Rapport S20 généré — Squad Lab Platform** 📄\n\n• Membres actifs : 5 · Charge moy. : **69%**\n• Projets en cours : 3 · En retard : 1\n• Jalons atteints cette semaine : **3/9**\n\n⚠ Alice Martin : **95%** — redistribution recommandée\n🔴 Refactorisation Backend bloquée depuis 6j\n✅ Infra Cloud : **90%** — livraison S22 confirmée\n\n_PDF 14 pages disponible · Généré en 1.8 secondes_',
+  retard: '**Projets en retard détectés :**\n\n🔴 **Refactorisation Backend** — Phase 2 bloquée depuis 6 jours\n→ Cause : Dépendance Phase 2 incomplète, en attente review senior\n→ Recommande : Prioriser review cette semaine (Bob C. disponible 45%)\n\n🟡 **Mobile App V2** — démarrage retardé de 2 semaines\n→ Cause : Ressources insuffisantes (Charlie D. à 70%)\n→ Recommande : Planifier allocation dédiée S22+',
+  surcharge: '**Analyse des charges S20 :**\n\n🔴 Alice Martin : **95%** — SURCHARGÉE ⚠\n🟡 Eve Lambert : **80%** — Chargée\n🟡 Charlie Dubois : **70%** — Normal haut\n🟢 Diana Ross : **55%** — Normal\n🟢 Bob Chen : **45%** — DISPONIBLE ✓\n\n**Recommande IA :** Déléguer 20% d\'Alice Martin → Bob Chen (React skills ✓ · compatible avec Phase 3)',
+  recommandation: '**Recommandations IA S20 :**\n\n1. 🔄 Déléguer 20% Alice M. → Bob C. (review API endpoints)\n2. 🚀 Prioriser Phase 3 Gantt avant fin S22 (jalons critiques)\n3. ⚡ Review urgente Refactorisation Backend en S21\n4. 📊 Planifier onboarding Charlie D. sur Claude API (Phase 4)\n5. ✅ Infra Cloud 90% — valider livraison S22 avec Eve L.',
+  tendance: '**Tendances Squad Lab — S17 à S20 :**\n\nTaux d\'avancement moy. : **+7%/sem** ↑\nCharge équipe : **69%** (+3% vs S16) ↑\nJalons atteints : 3/sem en moyenne\nBlockers résolus : 1.5/sem\nCoût Claude API : **~42€** ce mois (budget : 50€)\n\n_Productivité stable. Risque de concentration sur Alice M. détecté depuis 4 semaines consécutives._',
+};
+
+function getAIResponse(msg) {
+  const m = msg.toLowerCase();
+  if (m.includes('rapport') || m.includes('global') || m.includes('pdf') || m.includes('générer') || m.includes('genere')) return aiResponses.rapport;
+  if (m.includes('retard') || m.includes('bloqué') || m.includes('bloque') || m.includes('risk')) return aiResponses.retard;
+  if (m.includes('surcharg') || m.includes('charg') || m.includes('moins charg')) return aiResponses.surcharge;
+  if (m.includes('recommand') || m.includes('conseil') || m.includes('rééquil') || m.includes('reequil')) return aiResponses.recommandation;
+  if (m.includes('tendance') || m.includes('trend') || m.includes('semaine') || m.includes('historique')) return aiResponses.tendance;
+  return `Analyse en cours sur les données Squad Lab S20.\n\n_"${msg.slice(0,60)}${msg.length>60?'…':''}"_\n\nConnecté à : 5 membres · 5 projets · 34 tâches · 9 jalons\nTemps de réponse : 1.6s · Tokens utilisés : 892/10000\n\nPour une question plus précise, essayez : "rapport", "retard", "surcharge", "recommandations" ou "tendances".`;
+}
+
+function chatSend(channel, msg) {
+  if (!msg || !msg.trim()) return;
+  if (channel === 'widget') {
+    const msgs = document.getElementById('ai-msgs');
+    msgs.innerHTML += `<div class="ai-msg usr">${escHtml(msg)}</div>`;
+    const typing = document.createElement('div');
+    typing.className = 'ai-typing';
+    typing.innerHTML = '<span></span><span></span><span></span>';
+    msgs.appendChild(typing);
+    msgs.scrollTop = msgs.scrollHeight;
+    document.getElementById('ai-input').value = '';
+    setTimeout(() => {
+      typing.remove();
+      msgs.innerHTML += `<div class="ai-msg bot">${mdToHtml(getAIResponse(msg))}</div>`;
+      msgs.scrollTop = msgs.scrollHeight;
+    }, 1600);
+  } else {
+    const msgs = document.getElementById('main-chat-msgs');
+    msgs.innerHTML += `<div class="chat-msg-row user-row"><div class="chat-av" style="background:var(--accent2)">JD</div><div class="chat-bubble usr">${escHtml(msg)}</div></div>`;
+    const typing = document.createElement('div');
+    typing.className = 'chat-msg-row';
+    typing.innerHTML = `<div class="chat-av" style="background:var(--accent)">IA</div><div class="ai-typing"><span></span><span></span><span></span></div>`;
+    msgs.appendChild(typing);
+    msgs.scrollTop = msgs.scrollHeight;
+    const inp = document.getElementById('main-chat-input');
+    if (inp) inp.value = '';
+    setTimeout(() => {
+      typing.remove();
+      msgs.innerHTML += `<div class="chat-msg-row"><div class="chat-av" style="background:var(--accent)">IA</div><div class="chat-bubble bot">${mdToHtml(getAIResponse(msg))}</div></div>`;
+      msgs.scrollTop = msgs.scrollHeight;
+    }, 1800);
+  }
+}
+
+function escHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+function mdToHtml(s) {
+  return s
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/_(.*?)_/g, '<em>$1</em>')
+    .replace(/\n/g, '<br>');
+}
+</script>
+</body>
+</html>
